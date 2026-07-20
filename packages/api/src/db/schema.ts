@@ -1,33 +1,38 @@
-import { sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core';
+import { pgTable, text, integer, timestamp, jsonb, uniqueIndex, index } from 'drizzle-orm/pg-core';
 
 // ── Tenants ─────────────────────────────────────────────
-export const tenants = sqliteTable('tenants', {
+export const tenants = pgTable('tenants', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  slug: text('slug').notNull().unique(),
-  settings: text('settings').default('{}'),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-});
+  slug: text('slug').notNull(),
+  settings: jsonb('settings').default({}).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+}, (table) => ({
+  slugIdx: uniqueIndex('tenants_slug_idx').on(table.slug),
+}));
 
 // ── Users ───────────────────────────────────────────────
-export const users = sqliteTable('users', {
+export const users = pgTable('users', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id),
   email: text('email').notNull(),
   name: text('name').notNull(),
   role: text('role', { enum: ['owner', 'admin', 'employee'] }).notNull().default('employee'),
+  status: text('status', { enum: ['active', 'suspended', 'deleted'] }).notNull().default('active'),
   passwordHash: text('password_hash').notNull(),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
+  tokenVersion: integer('token_version').notNull().default(1),
+  lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 }, (table) => ({
   tenantIdx: index('users_tenant_idx').on(table.tenantId),
-  emailIdx: index('users_email_idx').on(table.email),
+  emailIdx: uniqueIndex('users_email_idx').on(table.email),
   tenantEmailIdx: index('users_tenant_email_idx').on(table.tenantId, table.email),
 }));
 
 // ── Customers ───────────────────────────────────────────
-export const customers = sqliteTable('customers', {
+export const customers = pgTable('customers', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id),
   firstName: text('first_name').notNull(),
@@ -36,15 +41,15 @@ export const customers = sqliteTable('customers', {
   phone: text('phone').default(''),
   address: text('address').default(''),
   notes: text('notes').default(''),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 }, (table) => ({
   tenantIdx: index('customers_tenant_idx').on(table.tenantId),
   emailIdx: index('customers_email_idx').on(table.email),
 }));
 
 // ── Leads ───────────────────────────────────────────────
-export const leads = sqliteTable('leads', {
+export const leads = pgTable('leads', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id),
   customerId: text('customer_id').references(() => customers.id),
@@ -53,8 +58,8 @@ export const leads = sqliteTable('leads', {
   priority: text('priority', { enum: ['low', 'medium', 'high'] }).notNull().default('medium'),
   notes: text('notes').default(''),
   assignedToId: text('assigned_to_id').references(() => users.id),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 }, (table) => ({
   tenantIdx: index('leads_tenant_idx').on(table.tenantId),
   statusIdx: index('leads_status_idx').on(table.tenantId, table.status),
@@ -62,18 +67,18 @@ export const leads = sqliteTable('leads', {
 }));
 
 // ── Jobs ────────────────────────────────────────────────
-export const jobs = sqliteTable('jobs', {
+export const jobs = pgTable('jobs', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id),
   customerId: text('customer_id').notNull().references(() => customers.id),
   title: text('title').notNull(),
   description: text('description').default(''),
   status: text('status', { enum: ['scheduled', 'inProgress', 'completed', 'cancelled'] }).notNull().default('scheduled'),
-  scheduledAt: text('scheduled_at'),
-  completedAt: text('completed_at'),
+  scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
   assignedToId: text('assigned_to_id').references(() => users.id),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 }, (table) => ({
   tenantIdx: index('jobs_tenant_idx').on(table.tenantId),
   statusIdx: index('jobs_status_idx').on(table.tenantId, table.status),
@@ -81,23 +86,23 @@ export const jobs = sqliteTable('jobs', {
 }));
 
 // ── Estimates ───────────────────────────────────────────
-export const estimates = sqliteTable('estimates', {
+export const estimates = pgTable('estimates', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id),
   customerId: text('customer_id').notNull().references(() => customers.id),
   jobId: text('job_id').references(() => jobs.id),
   amount: integer('amount').notNull().default(0), // in cents
   status: text('status', { enum: ['draft', 'sent', 'accepted', 'declined'] }).notNull().default('draft'),
-  lineItems: text('line_items').default('[]'), // JSON
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
+  lineItems: jsonb('line_items').default([]).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 }, (table) => ({
   tenantIdx: index('estimates_tenant_idx').on(table.tenantId),
   statusIdx: index('estimates_status_idx').on(table.tenantId, table.status),
 }));
 
 // ── Communications ──────────────────────────────────────
-export const communications = sqliteTable('communications', {
+export const communications = pgTable('communications', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id),
   customerId: text('customer_id').references(() => customers.id),
@@ -105,8 +110,8 @@ export const communications = sqliteTable('communications', {
   type: text('type', { enum: ['email', 'sms', 'call', 'note'] }).notNull(),
   direction: text('direction', { enum: ['inbound', 'outbound'] }).notNull().default('outbound'),
   content: text('content').notNull().default(''),
-  sentAt: text('sent_at'),
-  createdAt: text('created_at').notNull(),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
 }, (table) => ({
   tenantIdx: index('comms_tenant_idx').on(table.tenantId),
   customerIdx: index('comms_customer_idx').on(table.tenantId, table.customerId),

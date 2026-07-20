@@ -15,6 +15,7 @@
     "db:generate": "npm -w packages/api run db:generate",
     "db:migrate": "npm -w packages/api run db:migrate",
     "db:push": "npm -w packages/api run db:push",
+    "db:seed": "npm -w packages/api run db:seed",
     "db:studio": "npm -w packages/api run db:studio"
   },
   "devDependencies": {

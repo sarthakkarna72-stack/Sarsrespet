@@ -4,6 +4,10 @@ import { z } from 'zod';
 export const TENANT_ROLES = ['owner', 'admin', 'employee'] as const;
 export type TenantRole = (typeof TENANT_ROLES)[number];
 
+// ── User Status ─────────────────────────────────────────
+export const USER_STATUSES = ['active', 'suspended', 'deleted'] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
+
 // ── Lead ────────────────────────────────────────────────
 export const LEAD_STATUSES = ['new', 'qualified', 'contacted', 'converted', 'lost'] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
@@ -28,6 +32,86 @@ export type CommType = (typeof COMM_TYPES)[number];
 
 export const COMM_DIRECTIONS = ['inbound', 'outbound'] as const;
 export type CommDirection = (typeof COMM_DIRECTIONS)[number];
+
+// ── Capabilities ────────────────────────────────────────
+export const CAPABILITIES = {
+  tenants: ['read', 'update'] as const,
+  users: ['read', 'create', 'update', 'suspend', 'delete'] as const,
+  customers: ['read', 'create', 'update', 'delete'] as const,
+  leads: ['read', 'create', 'update', 'delete'] as const,
+  jobs: ['read', 'create', 'update', 'delete'] as const,
+  estimates: ['read', 'create', 'update', 'delete'] as const,
+  communications: ['read', 'create'] as const,
+  dashboard: ['read'] as const,
+} as const;
+
+export type Resource = keyof typeof CAPABILITIES;
+export type Action<T extends Resource> = (typeof CAPABILITIES)[T][number];
+
+export interface Capability {
+  resource: Resource;
+  action: string;
+}
+
+// ── Role-to-Capability Mapping ──────────────────────────
+export const ROLE_CAPABILITIES: Record<TenantRole, Capability[]> = {
+  owner: [
+    { resource: 'tenants', action: 'read' },
+    { resource: 'tenants', action: 'update' },
+    { resource: 'users', action: 'read' },
+    { resource: 'users', action: 'create' },
+    { resource: 'users', action: 'update' },
+    { resource: 'users', action: 'suspend' },
+    { resource: 'users', action: 'delete' },
+    { resource: 'customers', action: 'read' },
+    { resource: 'customers', action: 'create' },
+    { resource: 'customers', action: 'update' },
+    { resource: 'customers', action: 'delete' },
+    { resource: 'leads', action: 'read' },
+    { resource: 'leads', action: 'create' },
+    { resource: 'leads', action: 'update' },
+    { resource: 'leads', action: 'delete' },
+    { resource: 'jobs', action: 'read' },
+    { resource: 'jobs', action: 'create' },
+    { resource: 'jobs', action: 'update' },
+    { resource: 'jobs', action: 'delete' },
+    { resource: 'estimates', action: 'read' },
+    { resource: 'estimates', action: 'create' },
+    { resource: 'estimates', action: 'update' },
+    { resource: 'estimates', action: 'delete' },
+    { resource: 'communications', action: 'read' },
+    { resource: 'communications', action: 'create' },
+    { resource: 'dashboard', action: 'read' },
+  ],
+  admin: [
+    { resource: 'users', action: 'read' },
+    { resource: 'users', action: 'create' },
+    { resource: 'customers', action: 'read' },
+    { resource: 'customers', action: 'create' },
+    { resource: 'customers', action: 'update' },
+    { resource: 'leads', action: 'read' },
+    { resource: 'leads', action: 'create' },
+    { resource: 'leads', action: 'update' },
+    { resource: 'jobs', action: 'read' },
+    { resource: 'jobs', action: 'create' },
+    { resource: 'jobs', action: 'update' },
+    { resource: 'estimates', action: 'read' },
+    { resource: 'estimates', action: 'create' },
+    { resource: 'estimates', action: 'update' },
+    { resource: 'communications', action: 'read' },
+    { resource: 'communications', action: 'create' },
+    { resource: 'dashboard', action: 'read' },
+  ],
+  employee: [
+    { resource: 'customers', action: 'read' },
+    { resource: 'leads', action: 'read' },
+    { resource: 'jobs', action: 'read' },
+    { resource: 'jobs', action: 'update' },
+    { resource: 'estimates', action: 'read' },
+    { resource: 'communications', action: 'read' },
+    { resource: 'dashboard', action: 'read' },
+  ],
+};
 
 // ── Validation Schemas ──────────────────────────────────
 
@@ -90,6 +174,26 @@ export const createEstimateSchema = z.object({
   })).optional(),
 });
 
+// ── Query Param Schemas ─────────────────────────────────
+
+export const paginationSchema = z.object({
+  page: z.string().optional().default('1'),
+  limit: z.string().optional().default('20'),
+});
+
+export const leadQuerySchema = paginationSchema.extend({
+  status: z.string().optional(),
+  priority: z.string().optional(),
+});
+
+export const jobQuerySchema = paginationSchema.extend({
+  status: z.string().optional(),
+});
+
+export const customerQuerySchema = paginationSchema.extend({
+  search: z.string().optional(),
+});
+
 // ── API Types ───────────────────────────────────────────
 
 export interface PaginationParams {
@@ -107,6 +211,7 @@ export interface PaginatedResponse<T> {
 
 export interface ApiError {
   error: string;
+  code?: string;
   details?: unknown;
 }
 
@@ -117,6 +222,12 @@ export interface SessionUser {
   email: string;
   name: string;
   role: TenantRole;
+  tokenVersion: number;
+}
+
+export interface JwtPayload extends SessionUser {
+  iat: number;
+  exp: number;
 }
 
 export type SignupInput = z.infer<typeof signupSchema>;

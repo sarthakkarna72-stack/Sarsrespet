@@ -1,38 +1,51 @@
 import { Hono } from 'hono';
-import { db, schema } from '../db';
-import { authMiddleware, getTenantId } from '../middleware/auth';
-import { eq, sql } from 'drizzle-orm';
+import { schema } from '../db';
+import { authMiddleware } from '../middleware/auth';
+import { requireCapability } from '../middleware/authorize';
+import { createTenantContext } from '../db/context';
+import { eq, and, inArray, sql } from 'drizzle-orm';
 
 const dashboard = new Hono();
 dashboard.use('*', authMiddleware);
 
 // GET /api/dashboard/stats
-dashboard.get('/stats', (c) => {
-  const tenantId = getTenantId(c);
+dashboard.get('/stats', requireCapability('dashboard', 'read'), async (c) => {
+  const { db, tenantId } = createTenantContext(c);
 
-  const leadCount = db.select({ count: sql<number>`count(*)` }).from(schema.leads)
-    .where(eq(schema.leads.tenantId, tenantId)).get()?.count ?? 0;
+  const leadCount = await db.$count(schema.leads, eq(schema.leads.tenantId, tenantId));
 
-  const newLeads = db.select({ count: sql<number>`count(*)` }).from(schema.leads)
-    .where(sql`${schema.leads.tenantId} = ${tenantId} AND ${schema.leads.status} = 'new'`).get()?.count ?? 0;
+  const newLeads = await db.$count(schema.leads,
+    and(eq(schema.leads.tenantId, tenantId), eq(schema.leads.status, 'new'))
+  );
 
-  const convertedLeads = db.select({ count: sql<number>`count(*)` }).from(schema.leads)
-    .where(sql`${schema.leads.tenantId} = ${tenantId} AND ${schema.leads.status} = 'converted'`).get()?.count ?? 0;
+  const convertedLeads = await db.$count(schema.leads,
+    and(eq(schema.leads.tenantId, tenantId), eq(schema.leads.status, 'converted'))
+  );
 
-  const jobCount = db.select({ count: sql<number>`count(*)` }).from(schema.jobs)
-    .where(eq(schema.jobs.tenantId, tenantId)).get()?.count ?? 0;
+  const jobCount = await db.$count(schema.jobs, eq(schema.jobs.tenantId, tenantId));
 
-  const activeJobs = db.select({ count: sql<number>`count(*)` }).from(schema.jobs)
-    .where(sql`${schema.jobs.tenantId} = ${tenantId} AND ${schema.jobs.status} IN ('scheduled','inProgress')`).get()?.count ?? 0;
+  const activeJobs = await db.$count(schema.jobs,
+    and(
+      eq(schema.jobs.tenantId, tenantId),
+      inArray(schema.jobs.status, ['scheduled', 'inProgress'])
+    )
+  );
 
-  const completedJobs = db.select({ count: sql<number>`count(*)` }).from(schema.jobs)
-    .where(sql`${schema.jobs.tenantId} = ${tenantId} AND ${schema.jobs.status} = 'completed'`).get()?.count ?? 0;
+  const completedJobs = await db.$count(schema.jobs,
+    and(eq(schema.jobs.tenantId, tenantId), eq(schema.jobs.status, 'completed'))
+  );
 
-  const customerCount = db.select({ count: sql<number>`count(*)` }).from(schema.customers)
-    .where(eq(schema.customers.tenantId, tenantId)).get()?.count ?? 0;
+  const customerCount = await db.$count(schema.customers, eq(schema.customers.tenantId, tenantId));
 
-  const totalRevenue = db.select({ sum: sql<number>`COALESCE(SUM(amount), 0)` }).from(schema.estimates)
-    .where(sql`${schema.estimates.tenantId} = ${tenantId} AND ${schema.estimates.status} = 'accepted'`).get()?.sum ?? 0;
+  const revenueResult = await db.select({
+    sum: sql<number>`COALESCE(SUM(${schema.estimates.amount}), 0)`.mapWith(Number),
+  }).from(schema.estimates).where(
+    and(
+      eq(schema.estimates.tenantId, tenantId),
+      eq(schema.estimates.status, 'accepted')
+    )
+  );
+  const totalRevenue = Number(revenueResult[0]?.sum ?? 0);
 
   return c.json({
     leads: { total: leadCount, new: newLeads, converted: convertedLeads },

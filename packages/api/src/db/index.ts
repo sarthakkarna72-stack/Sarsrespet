@@ -1,21 +1,15 @@
-import { Database } from 'bun:sqlite';
-import { drizzle } from 'drizzle-orm/bun-sqlite';
+import { neon } from '@neondatabase/serverless';
+import { drizzle } from 'drizzle-orm/neon-http';
 import * as schema from './schema';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { mkdirSync } from 'node:fs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const dataDir = join(__dirname, '..', '..', 'data');
-mkdirSync(dataDir, { recursive: true });
+// DATABASE_URL must be set in the environment (sourced via /etc/profile or process.env)
+// It is a pooled Neon PostgreSQL connection string.
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error('DATABASE_URL is required. Source /etc/profile or set it in your environment.');
+}
 
-const dbPath = join(dataDir, 'fieldos.db');
-const sqlite = new Database(dbPath);
-
-// Enable WAL mode for better concurrent read performance
-sqlite.exec('PRAGMA journal_mode = WAL');
-sqlite.exec('PRAGMA foreign_keys = ON');
-
-export const db = drizzle(sqlite, { schema });
-export const rawDb = sqlite;
+const sql = neon(databaseUrl);
+export const db = drizzle(sql, { schema });
+export const rawDb = sql;
 export { schema };
