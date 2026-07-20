@@ -13,3 +13,14 @@ const sql = neon(databaseUrl);
 export const db = drizzle(sql, { schema });
 export const rawDb = sql;
 export { schema };
+
+// ── RLS Tenant Context ──────────────────────────────────────
+// Sets the PostgreSQL session variable that RLS policies use to
+// scope queries to a single tenant. Call this BEFORE every request
+// that touches tenant-owned tables (i.e., every authenticated route).
+//
+// Uses set_config(..., true) so the variable is local to this
+// connection/session and does not leak across requests.
+export async function setTenantContext(tenantId: string): Promise<void> {
+  await rawDb`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`;
+}

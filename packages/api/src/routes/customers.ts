@@ -27,7 +27,7 @@ function safeParseInt(val: string | undefined, fallback: number, min: number, ma
 
 // GET /api/customers
 customers.get('/', requireCapability('customers', 'read'), async (c) => {
-  const { db, tenantId } = createTenantContext(c);
+  const { db, tenantId } = await createTenantContext(c);
   const page = safeParseInt(c.req.query('page'), 1, 1, 10000);
   const limit = safeParseInt(c.req.query('limit'), 20, 1, 100);
   const search = c.req.query('search') || '';
@@ -60,7 +60,7 @@ customers.get('/', requireCapability('customers', 'read'), async (c) => {
 
 // POST /api/customers
 customers.post('/', requireCapability('customers', 'create'), async (c) => {
-  const { db, tenantId } = createTenantContext(c);
+  const { db, tenantId } = await createTenantContext(c);
   const body = await parseJsonBody(c);
   if (body === null) {
     return c.json({ error: 'Invalid JSON body', code: 'MALFORMED_JSON' }, 400);

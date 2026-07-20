@@ -10,7 +10,7 @@ dashboard.use('*', authMiddleware);
 
 // GET /api/dashboard/stats
 dashboard.get('/stats', requireCapability('dashboard', 'read'), async (c) => {
-  const { db, tenantId } = createTenantContext(c);
+  const { db, tenantId } = await createTenantContext(c);
 
   const leadCount = await db.$count(schema.leads, eq(schema.leads.tenantId, tenantId));
 

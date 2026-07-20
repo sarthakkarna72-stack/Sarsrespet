@@ -1,5 +1,5 @@
 import type { Context } from 'hono';
-import { db, schema } from './index';
+import { db, setTenantContext, schema } from './index';
 import { eq, and } from 'drizzle-orm';
 import type { PgTable, PgColumn } from 'drizzle-orm/pg-core';
 
@@ -27,12 +27,22 @@ export interface TenantContext {
 /**
  * Extracts tenantId from the authenticated JWT context and returns
  * a tenant-scoped query context. Use this in all route handlers.
+ *
+ * Sets the PostgreSQL 'app.current_tenant_id' session variable so that
+ * Row-Level Security policies automatically scope queries to the
+ * authenticated user's tenant. RLS is the last line of defense — the
+ * application still applies explicit tenant_id checks in every query.
  */
-export function createTenantContext(c: Context): TenantContext {
+export async function createTenantContext(c: Context): Promise<TenantContext> {
   const user = c.get('user');
   if (!user || !user.tenantId) {
     throw new Error('No authenticated tenant context');
   }
+
+  // Set the RLS session variable so all subsequent queries in this
+  // connection are transparently scoped to the user's tenant.
+  await setTenantContext(user.tenantId);
+
   return {
     db,
     tenantId: user.tenantId,

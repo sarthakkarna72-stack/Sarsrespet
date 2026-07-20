@@ -27,7 +27,7 @@ function safeParseInt(val: string | undefined, fallback: number, min: number, ma
 
 // GET /api/leads
 leads.get('/', requireCapability('leads', 'read'), async (c) => {
-  const { db, tenantId } = createTenantContext(c);
+  const { db, tenantId } = await createTenantContext(c);
   const page = safeParseInt(c.req.query('page'), 1, 1, 10000);
   const limit = safeParseInt(c.req.query('limit'), 20, 1, 100);
   const status = c.req.query('status') || '';
@@ -48,7 +48,7 @@ leads.get('/', requireCapability('leads', 'read'), async (c) => {
 
 // POST /api/leads
 leads.post('/', requireCapability('leads', 'create'), async (c) => {
-  const { db, tenantId } = createTenantContext(c);
+  const { db, tenantId } = await createTenantContext(c);
   const body = await parseJsonBody(c);
   if (body === null) {
     return c.json({ error: 'Invalid JSON body', code: 'MALFORMED_JSON' }, 400);
@@ -102,7 +102,7 @@ leads.post('/', requireCapability('leads', 'create'), async (c) => {
 
 // PATCH /api/leads/:id
 leads.patch('/:id', requireCapability('leads', 'update'), async (c) => {
-  const { db, tenantId } = createTenantContext(c);
+  const { db, tenantId } = await createTenantContext(c);
   const id = c.req.param('id');
   if (!id) {
     return c.json({ error: 'Lead ID is required', code: 'INVALID_PARAM' }, 400);
