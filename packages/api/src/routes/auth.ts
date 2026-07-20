@@ -91,8 +91,9 @@ auth.post('/signup', async (c) => {
     tokenVersion: 1,
   };
   const token = signToken(sessionUser);
+  const { tokenVersion: _, ...publicUser } = sessionUser;
 
-  return c.json({ token, user: sessionUser, tenant: { id: tenantId, name: tenantName, slug: tenantSlug } }, 201);
+  return c.json({ token, user: publicUser, tenant: { id: tenantId, name: tenantName, slug: tenantSlug } }, 201);
 });
 
 // POST /api/auth/login
@@ -144,10 +145,11 @@ auth.post('/login', async (c) => {
     tokenVersion: user.tokenVersion,
   };
   const token = signToken(sessionUser);
+  const { tokenVersion: _, ...publicUser } = sessionUser;
 
   return c.json({
     token,
-    user: sessionUser,
+    user: publicUser,
     tenant: tenants.length > 0 ? { id: tenants[0].id, name: tenants[0].name, slug: tenants[0].slug } : null,
   });
 });

@@ -8,8 +8,8 @@ import { eq } from 'drizzle-orm';
 // Source via: source /etc/profile, or set in .env (never committed).
 const JWT_SECRET: string = (() => {
   const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    throw new Error('JWT_SECRET is required. The server cannot start without it. Set it in your environment.');
+  if (!secret || secret.trim().length < 32) {
+    throw new Error('JWT_SECRET must be at least 32 characters and cannot be blank');
   }
   return secret;
 })();
@@ -61,7 +61,14 @@ export async function authMiddleware(c: Context, next: Next) {
   }
 
   // Check user still exists, is active, and token version matches
-  const user = await db.select().from(schema.users).where(eq(schema.users.id, payload.id)).limit(1);
+  let user;
+  try {
+    user = await db.select().from(schema.users).where(eq(schema.users.id, payload.id)).limit(1);
+  } catch (dbError) {
+    console.error('Auth DB error:', dbError);
+    return c.json({ error: 'Authentication service unavailable', code: 'AUTH_UNAVAILABLE' }, 503);
+  }
+
   if (!user.length) {
     return c.json({ error: 'User not found', code: 'USER_NOT_FOUND' }, 401);
   }

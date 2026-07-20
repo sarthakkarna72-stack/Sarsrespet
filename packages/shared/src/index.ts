@@ -230,6 +230,8 @@ export interface JwtPayload extends SessionUser {
   exp: number;
 }
 
+export type PublicUser = Omit<SessionUser, 'tokenVersion'>;
+
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type CreateCustomerInput = z.infer<typeof createCustomerSchema>;
