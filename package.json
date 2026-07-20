@@ -1,0 +1,24 @@
+{
+  "name": "fieldos-platform",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "packages/api",
+    "packages/web"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "npm -w packages/api run dev",
+    "dev:web": "npm -w packages/web run dev",
+    "build": "npm -w packages/shared run build && npm -w packages/api run build && npm -w packages/web run build",
+    "db:generate": "npm -w packages/api run db:generate",
+    "db:migrate": "npm -w packages/api run db:migrate",
+    "db:push": "npm -w packages/api run db:push",
+    "db:studio": "npm -w packages/api run db:studio"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}
