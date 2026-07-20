@@ -1,7 +1,8 @@
 import type { Context, Next } from 'hono';
 import jwt from 'jsonwebtoken';
 import type { SessionUser, JwtPayload } from '@fieldos/shared';
-import { db, schema } from '../db';
+import { schema } from '../db';
+import { withTenantContext } from '../db/tenant';
 import { eq } from 'drizzle-orm';
 
 // JWT_SECRET is required — no fallback, no default.
@@ -60,10 +61,18 @@ export async function authMiddleware(c: Context, next: Next) {
     return c.json({ error: message, code: 'INVALID_TOKEN' }, 401);
   }
 
-  // Check user still exists, is active, and token version matches
-  let user;
+  // Check user still exists, is active, and token version matches.
+  // Uses withTenantContext so the lookup is RLS-scoped to the user's tenant.
+  let user: any;
   try {
-    user = await db.select().from(schema.users).where(eq(schema.users.id, payload.id)).limit(1);
+    user = await withTenantContext(payload.tenantId, async (db) => {
+      const rows = await db
+        .select()
+        .from(schema.users)
+        .where(eq(schema.users.id, payload.id))
+        .limit(1);
+      return rows;
+    });
   } catch (dbError) {
     console.error('Auth DB error:', dbError);
     return c.json({ error: 'Authentication service unavailable', code: 'AUTH_UNAVAILABLE' }, 503);

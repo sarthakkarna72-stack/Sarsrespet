@@ -1,0 +1,19 @@
+{
+  "rules": {
+    "no-restricted-imports": ["error", {
+      "patterns": [{
+        "group": ["../db/system-internal"],
+        "importNames": ["_systemPool"],
+        "message": "Direct system pool access is forbidden. Use withSystemAccess() or resolveTenantIdBySlug()."
+      }, {
+        "group": ["../db/index"],
+        "importNames": ["_systemPool"],
+        "message": "The _systemPool is internal to db/index.ts. Routes must use withSystemAccess() from db/system-internal.ts."
+      }, {
+        "group": ["../db/index"],
+        "importNames": ["_tenantPool"],
+        "message": "The _tenantPool is internal to db/index.ts. Routes must use withTenantContext() from db/tenant.ts."
+      }]
+    }]
+  }
+}

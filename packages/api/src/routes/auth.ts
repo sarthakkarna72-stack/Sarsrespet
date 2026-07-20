@@ -1,10 +1,12 @@
 import { Hono } from 'hono';
 import { v4 as uuid } from 'uuid';
 import bcrypt from 'bcryptjs';
-import { db, schema } from '../db';
+import { schema } from '../db';
 import { signToken } from '../middleware/auth';
 import { signupSchema, loginSchema } from '@fieldos/shared';
 import { eq } from 'drizzle-orm';
+import { withSystemAccess, resolveTenantIdBySlug } from '../db/system-internal';
+import { withTenantContext } from '../db/tenant';
 
 const auth = new Hono();
 
@@ -38,38 +40,52 @@ auth.post('/signup', async (c) => {
   const passwordHash = await bcrypt.hash(password, 10);
 
   try {
-    // Insert tenant first (unique slug protected by DB constraint)
-    await db.insert(schema.tenants).values({
-      id: tenantId,
-      name: tenantName,
-      slug: tenantSlug,
-      settings: {},
-      createdAt: now,
-      updatedAt: now,
-    });
+    // Signup uses withSystemAccess because we need BYPASSRLS to insert
+    // into the tenants table (no tenant context exists yet) and to check
+    // for email uniqueness across all tenants.
+    await withSystemAccess(async (db) => {
+      // Insert tenant first (unique slug protected by DB constraint)
+      await db.insert(schema.tenants).values({
+        id: tenantId,
+        name: tenantName,
+        slug: tenantSlug,
+        status: 'active',
+        settings: {},
+        createdAt: now,
+        updatedAt: now,
+      });
 
-    // Insert user (unique email protected by DB constraint)
-    // Pre-check for UX: friendly message before DB constraint fires
-    const existingUser = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, email)).limit(1);
-    if (existingUser.length > 0) {
-      // Clean up the tenant we just created — orphan prevention
-      await db.delete(schema.tenants).where(eq(schema.tenants.id, tenantId));
-      return c.json({ error: 'Email already registered', code: 'EMAIL_TAKEN' }, 409);
-    }
+      // Pre-check for UX: friendly message before DB constraint fires
+      const existingUser = await db
+        .select({ id: schema.users.id })
+        .from(schema.users)
+        .where(eq(schema.users.email, email))
+        .limit(1);
 
-    await db.insert(schema.users).values({
-      id: userId,
-      tenantId,
-      email,
-      name,
-      role: 'owner',
-      status: 'active',
-      passwordHash,
-      tokenVersion: 1,
-      createdAt: now,
-      updatedAt: now,
+      if (existingUser.length > 0) {
+        // Clean up the tenant we just created — orphan prevention
+        await db.delete(schema.tenants).where(eq(schema.tenants.id, tenantId));
+        throw { status: 409, body: { error: 'Email already registered', code: 'EMAIL_TAKEN' } };
+      }
+
+      await db.insert(schema.users).values({
+        id: userId,
+        tenantId,
+        email,
+        name,
+        role: 'owner',
+        status: 'active',
+        passwordHash,
+        tokenVersion: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
     });
   } catch (err: any) {
+    // Handle structured errors thrown from within withSystemAccess
+    if (err.status && err.body) {
+      return c.json(err.body, err.status);
+    }
     // Catch unique constraint violations (slug or email race condition)
     const message = err?.message || String(err);
     if (message.includes('tenants_slug_idx') || message.includes('unique constraint')) {
@@ -108,33 +124,74 @@ auth.post('/login', async (c) => {
     return c.json({ error: 'Validation failed', code: 'VALIDATION_ERROR', details: parsed.error.flatten() }, 400);
   }
 
-  const { email, password } = parsed.data;
+  const { slug, email, password } = parsed.data;
 
-  const users = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1);
-  if (!users.length) {
-    return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
+  // Step 1: Resolve slug → tenantId via system access (BYPASSRLS).
+  // This runs outside any tenant context because we don't yet know
+  // which tenant the user belongs to.
+  const resolved = await resolveTenantIdBySlug(slug);
+
+  if (!resolved) {
+    // Same error for unknown slug, suspended tenant, or wrong email —
+    // prevents tenant enumeration via login attempts.
+    return c.json({ error: 'Invalid workspace or email', code: 'INVALID_CREDENTIALS' }, 401);
   }
 
-  const user = users[0];
+  const { tenantId } = resolved;
 
-  // Reject suspended/deleted users
-  if (user.status !== 'active') {
-    return c.json({ error: 'Account is not active', code: 'ACCOUNT_INACTIVE' }, 401);
+  // Step 2: Look up user within the resolved tenant's context.
+  // FORCE RLS ensures we can only see users in this tenant.
+  let user: any;
+  let tenant: any;
+
+  try {
+    await withTenantContext(tenantId, async (db) => {
+      const users = await db
+        .select()
+        .from(schema.users)
+        .where(eq(schema.users.email, email))
+        .limit(1);
+
+      if (!users.length) {
+        throw { status: 401, body: { error: 'Invalid workspace or email', code: 'INVALID_CREDENTIALS' } };
+      }
+
+      const u = users[0];
+
+      // Reject suspended/deleted users
+      if (u.status !== 'active') {
+        throw { status: 401, body: { error: 'Account is not active', code: 'ACCOUNT_INACTIVE' } };
+      }
+
+      const valid = await bcrypt.compare(password, u.passwordHash);
+      if (!valid) {
+        throw { status: 401, body: { error: 'Invalid workspace or email', code: 'INVALID_CREDENTIALS' } };
+      }
+
+      // Update lastLoginAt
+      const now = new Date();
+      await db
+        .update(schema.users)
+        .set({ lastLoginAt: now, updatedAt: now })
+        .where(eq(schema.users.id, u.id));
+
+      // Get tenant info
+      const tenants = await db
+        .select()
+        .from(schema.tenants)
+        .where(eq(schema.tenants.id, u.tenantId))
+        .limit(1);
+
+      user = u;
+      tenant = tenants.length > 0 ? tenants[0] : null;
+    });
+  } catch (err: any) {
+    if (err.status && err.body) {
+      return c.json(err.body, err.status);
+    }
+    console.error('Login error:', err);
+    return c.json({ error: 'Internal server error', code: 'INTERNAL_ERROR' }, 500);
   }
-
-  const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) {
-    return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
-  }
-
-  // Update lastLoginAt
-  const now = new Date();
-  await db.update(schema.users)
-    .set({ lastLoginAt: now, updatedAt: now })
-    .where(eq(schema.users.id, user.id));
-
-  // Get tenant info
-  const tenants = await db.select().from(schema.tenants).where(eq(schema.tenants.id, user.tenantId)).limit(1);
 
   const sessionUser = {
     id: user.id,
@@ -150,7 +207,7 @@ auth.post('/login', async (c) => {
   return c.json({
     token,
     user: publicUser,
-    tenant: tenants.length > 0 ? { id: tenants[0].id, name: tenants[0].name, slug: tenants[0].slug } : null,
+    tenant: tenant ? { id: tenant.id, name: tenant.name, slug: tenant.slug } : null,
   });
 });
 

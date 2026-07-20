@@ -75,29 +75,15 @@ describe('verifyToken', () => {
   });
 
   it('rejects a token with "none" algorithm', () => {
-    // Create a token with algorithm 'none' (no signature)
     const noneToken = jwt.sign(
       { ...testUser, iat: Math.floor(Date.now() / 1000) },
-      // The secret is ignored for 'none' algorithm
       Buffer.alloc(0),
       { algorithm: 'none' },
     );
-    // verifyToken should reject it because 'none' is not in ALLOWED_ALGORITHMS
     expect(() => verifyToken(noneToken)).toThrow();
   });
 
   it('rejects an expired token', () => {
-    // Create a token that expired 1 second ago
-    const expiredPayload = {
-      ...testUser,
-      iat: Math.floor(Date.now() / 1000) - 10,
-    };
-    const expiredToken = jwt.sign(expiredPayload, TEST_SECRET, {
-      algorithm: 'HS256',
-      expiresIn: '1s',
-    });
-    // Wait a tiny bit to ensure it's expired, or use a token that's already expired
-    // Since expiresIn: '1s' might still be valid for 1 second, let's sign with a past exp
     const alreadyExpiredToken = jwt.sign(
       { ...testUser, iat: Math.floor(Date.now() / 1000) - 10 },
       TEST_SECRET,
@@ -117,11 +103,9 @@ describe('verifyToken', () => {
 
 describe('error response shape', () => {
   it('returns { error, code } shape when verifyToken fails', () => {
-    // Simulate what authMiddleware does: wrap verifyToken in try/catch
     function validateAndFormat(token: string): { error: string; code: string } {
       try {
         verifyToken(token);
-        // Should not reach here
         throw new Error('Expected verifyToken to throw');
       } catch (err: any) {
         const message =
@@ -142,7 +126,6 @@ describe('error response shape', () => {
 
 describe('JWT_SECRET validation', () => {
   it('throws when JWT_SECRET is missing', async () => {
-    // Clear the secret before importing
     delete process.env.JWT_SECRET;
     vi.resetModules();
 
@@ -176,5 +159,40 @@ describe('JWT_SECRET validation', () => {
     await expect(() => import('../middleware/auth')).rejects.toThrow(
       'JWT_SECRET must be at least 32 characters and cannot be blank',
     );
+  });
+});
+
+// ── Login Schema (slug + email) ─────────────────────────
+
+describe('loginSchema', () => {
+  it('requires slug, email, and password', async () => {
+    const { loginSchema } = await import('@fieldos/shared');
+
+    // Valid
+    expect(loginSchema.safeParse({
+      slug: 'acme-roofing',
+      email: 'test@example.com',
+      password: 'password123',
+    }).success).toBe(true);
+
+    // Missing slug
+    expect(loginSchema.safeParse({
+      email: 'test@example.com',
+      password: 'password123',
+    }).success).toBe(false);
+
+    // Invalid slug (uppercase)
+    expect(loginSchema.safeParse({
+      slug: 'ACME-Roofing',
+      email: 'test@example.com',
+      password: 'password123',
+    }).success).toBe(false);
+
+    // Invalid slug (special chars)
+    expect(loginSchema.safeParse({
+      slug: 'acme_roofing',
+      email: 'test@example.com',
+      password: 'password123',
+    }).success).toBe(false);
   });
 });

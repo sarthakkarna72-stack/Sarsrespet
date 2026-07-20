@@ -124,6 +124,7 @@ export const signupSchema = z.object({
 });
 
 export const loginSchema = z.object({
+  slug: z.string().min(2).max(50).regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with hyphens'),
   email: z.string().email(),
   password: z.string(),
 });
