@@ -1,0 +1,11 @@
+import { cn } from '../../lib/utils';
+
+interface CardProps {
+  children: React.ReactNode;
+  className?: string;
+  padding?: 'none' | 'sm' | 'md' | 'lg';
+}
+
+export function Card({ children, className, padding = 'md' }: CardProps) {
+  return <div className={cn(className)}>{children}</div>;
+}
