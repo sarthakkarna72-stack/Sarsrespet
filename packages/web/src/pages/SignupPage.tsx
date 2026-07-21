@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../hooks/useAuth";
 import { Button } from "../components/ui/Button";
+import { Card, CardContent } from "../components/ui/Card";
 import { FormField } from "../components/ui/FormField";
+import { useAuth } from "../hooks/useAuth";
 
 export default function SignupPage() {
   const { signup } = useAuth();
@@ -60,78 +61,80 @@ export default function SignupPage() {
           </p>
         </div>
 
-        <div className="rounded-lg border border-border bg-surface p-6">
-          {error && (
-            <div className="mb-4 rounded-md border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger">
-              {error}
-            </div>
-          )}
+        <Card>
+          <CardContent>
+            {error && (
+              <div className="mb-4 rounded-md border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger">
+                {error}
+              </div>
+            )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <FormField
-              id="tenantName"
-              label="Business Name"
-              value={form.tenantName}
-              onChange={update("tenantName")}
-              required
-              placeholder="Acme Roofing"
-            />
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <FormField
+                id="tenantName"
+                label="Business Name"
+                value={form.tenantName}
+                onChange={update("tenantName")}
+                required
+                placeholder="Acme Roofing"
+              />
 
-            <FormField
-              id="tenantSlug"
-              label="Workspace URL Slug"
-              value={form.tenantSlug}
-              onChange={update("tenantSlug")}
-              required
-              pattern="[a-z0-9-]+"
-              placeholder="acme-roofing"
-            />
+              <FormField
+                id="tenantSlug"
+                label="Workspace URL Slug"
+                value={form.tenantSlug}
+                onChange={update("tenantSlug")}
+                required
+                pattern="[a-z0-9-]+"
+                placeholder="acme-roofing"
+              />
 
-            <FormField
-              id="name"
-              label="Your Name"
-              value={form.name}
-              onChange={update("name")}
-              required
-              placeholder="John Smith"
-            />
+              <FormField
+                id="name"
+                label="Your Name"
+                value={form.name}
+                onChange={update("name")}
+                required
+                placeholder="John Smith"
+              />
 
-            <FormField
-              id="email"
-              label="Email"
-              type="email"
-              value={form.email}
-              onChange={update("email")}
-              required
-              placeholder="you@company.com"
-            />
+              <FormField
+                id="email"
+                label="Email"
+                type="email"
+                value={form.email}
+                onChange={update("email")}
+                required
+                placeholder="you@company.com"
+              />
 
-            <FormField
-              id="password"
-              label="Password"
-              type="password"
-              value={form.password}
-              onChange={update("password")}
-              required
-              minLength={8}
-              placeholder="Min. 8 characters"
-            />
+              <FormField
+                id="password"
+                label="Password"
+                type="password"
+                value={form.password}
+                onChange={update("password")}
+                required
+                minLength={8}
+                placeholder="Min. 8 characters"
+              />
 
-            <Button type="submit" loading={loading} className="w-full">
-              Create Workspace
-            </Button>
-          </form>
+              <Button type="submit" loading={loading} className="w-full">
+                Create Workspace
+              </Button>
+            </form>
 
-          <p className="mt-6 text-center text-sm text-text-muted">
-            Already have a workspace?{" "}
-            <Link
-              to="/login"
-              className="text-primary hover:text-primary-hover font-medium"
-            >
-              Sign in
-            </Link>
-          </p>
-        </div>
+            <p className="mt-6 text-center text-sm text-text-muted">
+              Already have a workspace?{" "}
+              <Link
+                to="/login"
+                className="font-medium text-primary hover:text-primary-hover"
+              >
+                Sign in
+              </Link>
+            </p>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

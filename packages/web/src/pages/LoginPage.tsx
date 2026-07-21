@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../hooks/useAuth";
-import { Input } from "../components/ui/Input";
 import { Button } from "../components/ui/Button";
+import { Card, CardContent } from "../components/ui/Card";
 import { FormField } from "../components/ui/FormField";
+import { Input } from "../components/ui/Input";
+import { useAuth } from "../hooks/useAuth";
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -37,54 +38,59 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <div className="rounded-lg border border-border bg-surface p-6">
-          {error && (
-            <div className="mb-4 rounded-md border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger">
-              {error}
-            </div>
-          )}
+        <Card>
+          <CardContent>
+            {error && (
+              <div className="mb-4 rounded-md border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger">
+                {error}
+              </div>
+            )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <FormField
-              id="email"
-              label="Email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              placeholder="you@company.com"
-            />
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="email"
+                  className="mb-1 block text-sm font-medium text-text-secondary"
+                >
+                  Email
+                </label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  placeholder="you@company.com"
+                />
+              </div>
 
-            <FormField
-              id="password"
-              label="Password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={8}
-              placeholder="Enter your password"
-            />
+              <FormField
+                id="password"
+                label="Password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={8}
+                placeholder="Enter your password"
+              />
 
-            <Button
-              type="submit"
-              loading={loading}
-              className="w-full"
-            >
-              Sign In
-            </Button>
-          </form>
+              <Button type="submit" loading={loading} className="w-full">
+                Sign In
+              </Button>
+            </form>
 
-          <p className="mt-6 text-center text-sm text-text-muted">
-            Don&apos;t have a workspace?{" "}
-            <Link
-              to="/signup"
-              className="text-primary hover:text-primary-hover font-medium"
-            >
-              Create one
-            </Link>
-          </p>
-        </div>
+            <p className="mt-6 text-center text-sm text-text-muted">
+              Don&apos;t have a workspace?{" "}
+              <Link
+                to="/signup"
+                className="font-medium text-primary hover:text-primary-hover"
+              >
+                Create one
+              </Link>
+            </p>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
